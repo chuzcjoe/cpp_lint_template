@@ -52,8 +52,10 @@ run_clang_tidy() {
     case "$file" in
       *.cpp|*.cc|*.cxx)
         # clang-tidy exits 0 even when it reports warnings unless told
-        # otherwise, so force warnings to fail the commit here.
-        if ! clang-tidy -p "$BUILD_DIR" --warnings-as-errors='*' "$file"; then
+        # otherwise, so force warnings to fail the commit here. --quiet
+        # drops the "N warnings suppressed in non-user code" boilerplate
+        # for diagnostics coming from system headers (e.g. <iostream>).
+        if ! clang-tidy -p "$BUILD_DIR" --quiet --warnings-as-errors='*' "$file"; then
           failed=1
         fi
         ;;
