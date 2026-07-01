@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+# Pre-commit hook: runs clang-format and clang-tidy on staged C++ files.
+# Installed automatically via `git config core.hooksPath .githooks`
+# (done for you the first time you run ./build.sh).
+set -euo pipefail
+
+BUILD_DIR="build"
+
+STAGED_FILES=$(git diff --cached --name-only --diff-filter=ACM | grep -E '\.(cpp|cc|cxx|h|hpp)$' || true)
+
+if [ -z "$STAGED_FILES" ]; then
+  exit 0
+fi
+
+run_clang_format() {
+  echo "Running clang-format check..."
+  if ! command -v clang-format > /dev/null 2>&1; then
+    echo "  x clang-format not found on PATH. Install it using your system's package manager and try again."
+    return 1
+  fi
+
+  local failed=0
+  while IFS= read -r file; do
+    [ -z "$file" ] && continue
+    if ! clang-format --dry-run --Werror "$file" > /dev/null 2>&1; then
+      echo "  x $file is not formatted. Run: clang-format -i $file"
+      failed=1
+    fi
+  done <<< "$STAGED_FILES"
+
+  if [ "$failed" -ne 0 ]; then
+    echo "clang-format check failed. Fix formatting and try again."
+    return 1
+  fi
+  echo "  clang-format passed"
+}
+
+run_clang_tidy() {
+  echo "Running clang-tidy check..."
+  if ! command -v clang-tidy > /dev/null 2>&1; then
+    echo "  x clang-tidy not found on PATH. Install it using your system's package manager and try again."
+    return 1
+  fi
+  if [ ! -f "$BUILD_DIR/compile_commands.json" ]; then
+    echo "  x $BUILD_DIR/compile_commands.json not found. Run ./build.sh first, then try again."
+    return 1
+  fi
+
+  local failed=0
+  while IFS= read -r file; do
+    [ -z "$file" ] && continue
+    case "$file" in
+      *.cpp|*.cc|*.cxx)
+        if ! clang-tidy -p "$BUILD_DIR" "$file"; then
+          failed=1
+        fi
+        ;;
+    esac
+  done <<< "$STAGED_FILES"
+
+  if [ "$failed" -ne 0 ]; then
+    echo "clang-tidy check failed. Fix the issues above and try again."
+    return 1
+  fi
+  echo "  clang-tidy passed"
+}
+
+FORMAT_STATUS=0
+TIDY_STATUS=0
+run_clang_format || FORMAT_STATUS=$?
+run_clang_tidy || TIDY_STATUS=$?
+
+if [ "$FORMAT_STATUS" -ne 0 ] || [ "$TIDY_STATUS" -ne 0 ]; then
+  exit 1
+fi
