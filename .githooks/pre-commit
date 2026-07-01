@@ -51,7 +51,9 @@ run_clang_tidy() {
     [ -z "$file" ] && continue
     case "$file" in
       *.cpp|*.cc|*.cxx)
-        if ! clang-tidy -p "$BUILD_DIR" "$file"; then
+        # clang-tidy exits 0 even when it reports warnings unless told
+        # otherwise, so force warnings to fail the commit here.
+        if ! clang-tidy -p "$BUILD_DIR" --warnings-as-errors='*' "$file"; then
           failed=1
         fi
         ;;
